@@ -480,6 +480,9 @@ class qa_openai_validate_page
     private function call_gemini_direct($model, $prompt, $images = [])
     {
         $apiKey = qa_opt('openai_gemini_api_key');
+        if (empty($apiKey) && QA_MYSQL_TABLE_PREFIX !== 'qa_') {
+            $apiKey = qa_db_read_one_value(qa_db_query_raw("SELECT content FROM qa_options WHERE title='openai_gemini_api_key'"), true);
+        }
         if (empty($apiKey)) {
             return ['error' => 'Gemini API key not configured.'];
         }

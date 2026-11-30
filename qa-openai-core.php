@@ -129,6 +129,10 @@ if (!function_exists('openai_call')) {
     function _openai_call_gemini($model, $system_prompt, $user_content, $max_tokens, $temperature, $image_urls = array())
     {
         $apiKey = qa_opt('openai_gemini_api_key');
+        if (empty($apiKey) && QA_MYSQL_TABLE_PREFIX !== 'qa_') {
+            // network sites share the main site's key
+            $apiKey = qa_db_read_one_value(qa_db_query_raw("SELECT content FROM qa_options WHERE title='openai_gemini_api_key'"), true);
+        }
         if (empty($apiKey)) {
             return 'Error: Gemini API key not configured. Set it in Admin > Plugins > OpenAI Integration.';
         }
@@ -173,7 +177,7 @@ if (!function_exists('openai_call')) {
         curl_setopt($curl, CURLOPT_POST, true);
         curl_setopt($curl, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
         curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($data));
-        curl_setopt($curl, CURLOPT_TIMEOUT, 60);
+        curl_setopt($curl, CURLOPT_TIMEOUT, 240);
 
         $response = curl_exec($curl);
 
