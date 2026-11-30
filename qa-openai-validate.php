@@ -667,7 +667,7 @@ class qa_openai_validate_page
         foreach ($tag_list as $t) {
             $t = trim($t);
             if ($t === 'multiple-selects') return 'MSQ';
-            if ($t === 'numerical-answers') return 'Numerical';
+            if ($t === 'numerical-answers' || $t === 'numerical-answer') return 'Numerical';
         }
         return 'MCQ';
     }
@@ -831,8 +831,9 @@ class qa_openai_validate_page
         // Clean up empty paragraphs
         $text = preg_replace('/<p>\s*<\/p>/', '', $text);
 
-        // Restore LaTeX placeholders
+        // Restore LaTeX placeholders; raw < and > inside math would otherwise be parsed as HTML tags
         foreach ($placeholders as $key => $val) {
+            $val = str_replace(['<', '>'], [' \\lt ', ' \\gt '], $val);
             $text = str_replace($key, $val, $text);
         }
 
