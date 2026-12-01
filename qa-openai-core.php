@@ -11,6 +11,28 @@ if (!defined('QA_VERSION')) {
     exit;
 }
 
+if (!function_exists('openai_user_style_examples')) {
+    /** Top-voted answers by $handle on the main site (users are shared across the network), as style examples. */
+    function openai_user_style_examples($handle = 'Arjun', $limit = 10)
+    {
+        $userid = qa_db_read_one_value(qa_db_query_sub('SELECT userid FROM ^users WHERE handle = $ LIMIT 1', $handle), true);
+        if ($userid === null) {
+            return '';
+        }
+        $answers = qa_db_read_all_assoc(qa_db_query_sub(
+            "SELECT a.content, q.title FROM qa_posts a JOIN qa_posts q ON q.postid = a.parentid
+             WHERE a.type = 'A' AND a.userid = # AND a.netvotes > 0 ORDER BY a.netvotes DESC LIMIT #",
+            $userid, (int)$limit
+        ));
+        $examples = '';
+        foreach ($answers as $i => $ans) {
+            $examples .= '=== Example Answer ' . ($i + 1) . ' (Q: ' . strip_tags($ans['title']) . ") ===\n"
+                . mb_substr(trim(strip_tags($ans['content'])), 0, 3000) . "\n\n";
+        }
+        return $examples;
+    }
+}
+
 if (!function_exists('openai_call')) {
 
     /**

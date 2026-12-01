@@ -707,41 +707,14 @@ class qa_openai_validate_page
         if (empty($handle)) {
             return ['success' => false, 'error' => 'No handle provided'];
         }
-
-        $userid = qa_db_read_one_value(qa_db_query_sub(
-            'SELECT userid FROM ^users WHERE handle = $ LIMIT 1', $handle
-        ), true);
-
-        if ($userid === null) {
-            return ['success' => false, 'error' => 'User not found: ' . $handle];
+        $examples = openai_user_style_examples($handle);
+        if ($examples === '') {
+            return ['success' => false, 'error' => 'No upvoted answers on the main site for user: ' . $handle];
         }
-
-        // Fetch top 10 voted answers by this user
-        $answers = qa_db_read_all_assoc(qa_db_query_sub(
-            'SELECT a.content, q.title
-             FROM ^posts a
-             JOIN ^posts q ON q.postid = a.parentid
-             WHERE a.type = $ AND a.userid = # AND a.netvotes > 0
-             ORDER BY a.netvotes DESC
-             LIMIT 10',
-            'A', $userid
-        ));
-
-        if (empty($answers)) {
-            return ['success' => false, 'error' => 'No upvoted answers found for user: ' . $handle];
-        }
-
-        $examples = '';
-        foreach ($answers as $i => $ans) {
-            $num = $i + 1;
-            $examples .= "=== Example Answer {$num} (Q: " . strip_tags($ans['title']) . ") ===\n";
-            $examples .= strip_tags($ans['content']) . "\n\n";
-        }
-
         return [
             'success' => true,
             'style_examples' => $examples,
-            'count' => count($answers),
+            'count' => substr_count($examples, '=== Example Answer '),
         ];
     }
 

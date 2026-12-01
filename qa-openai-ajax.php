@@ -118,6 +118,13 @@ class qa_openai_ajax_page
             $message .= "\nPlease provide a comprehensive answer that adds value beyond the existing answers.";
         }
 
+        $style = function_exists('openai_user_style_examples') ? openai_user_style_examples('Arjun') : '';
+        if ($style !== '') {
+            $message .= "\n\n--- STYLE REFERENCE ---\n"
+                . "Below are example answers by an experienced GATE Overflow answerer. Mimic their writing style, tone, level of detail, formatting and explanation approach. Do not copy their content.\n\n"
+                . $style;
+        }
+
         // Get the config ID for answer generation
         $config_id = (int) qa_opt('openai_answer_config_id');
         if ($config_id <= 0) {
