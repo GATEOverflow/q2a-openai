@@ -171,13 +171,17 @@ if (!function_exists('openai_call')) {
                 'maxOutputTokens' => $max_tokens,
             ],
         ];
+        if (stripos($model, 'gemini-2.5') === 0 && $max_tokens > 8000) {
+            // thinking tokens count against maxOutputTokens and the budget is only a guideline; leave plenty for the visible answer
+            $data['generationConfig']['thinkingConfig'] = ['thinkingBudget' => (int) ($max_tokens / 2)];
+        }
 
         $curl = curl_init($url);
         curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($curl, CURLOPT_POST, true);
         curl_setopt($curl, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
         curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($data));
-        curl_setopt($curl, CURLOPT_TIMEOUT, 150);
+        curl_setopt($curl, CURLOPT_TIMEOUT, PHP_SAPI === 'cli' ? 300 : 150);
 
         $response = curl_exec($curl);
 
@@ -197,6 +201,10 @@ if (!function_exists('openai_call')) {
 
         if (isset($decoded['error']['message'])) {
             return 'Gemini API error: ' . $decoded['error']['message'];
+        }
+
+        if (($decoded['candidates'][0]['finishReason'] ?? '') === 'MAX_TOKENS') {
+            return 'Error: the model used its whole token budget reasoning without writing an answer. Please try again.';
         }
 
         return 'Gemini: unexpected response – ' . mb_substr($response, 0, 500);

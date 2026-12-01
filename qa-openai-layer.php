@@ -317,36 +317,44 @@ body.dark-theme .qa-openai-generate-wrap {
     // ── Generate AI Answer (admin only) ──
     var genBtn = document.getElementById("qa-openai-generate-answer");
     if (genBtn) {
+        var post = function(body, cb) {
+            var xhr = new XMLHttpRequest();
+            xhr.open("POST", ajaxUrl, true);
+            xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+            xhr.onreadystatechange = function() {
+                if (xhr.readyState !== 4) return;
+                if (xhr.status !== 200) { cb(null, "Request failed (HTTP " + xhr.status + ")."); return; }
+                try { cb(JSON.parse(xhr.responseText), null); } catch (e) { cb(null, "Invalid response from server."); }
+            };
+            xhr.send(body);
+        };
         genBtn.addEventListener("click", function() {
             var postid = genBtn.getAttribute("data-postid");
             genBtn.disabled = true;
             var statusEl = document.getElementById("qa-openai-generate-status");
             statusEl.innerHTML = " Generating\u2026 <span class=\"qa-openai-spinner\"></span>";
-
-            var xhr = new XMLHttpRequest();
-            xhr.open("POST", ajaxUrl, true);
-            xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
-            xhr.onreadystatechange = function() {
-                if (xhr.readyState === 4) {
-                    genBtn.disabled = false;
-                    statusEl.innerHTML = "";
-                    if (xhr.status === 200) {
-                        try {
-                            var resp = JSON.parse(xhr.responseText);
-                            if (resp.success && resp.answer) {
-                                fillAnswerEditor(resp.answer);
-                            } else {
-                                statusEl.innerHTML = "<span class=\"qa-openai-error\">" + escHtml(resp.error || "Unknown error") + "</span>";
-                            }
-                        } catch(e) {
-                            statusEl.innerHTML = "<span class=\"qa-openai-error\">Invalid response from server.</span>";
-                        }
-                    } else {
-                        statusEl.innerHTML = "<span class=\"qa-openai-error\">Request failed (HTTP " + xhr.status + ").</span>";
-                    }
+            var finish = function(resp, err) {
+                if (resp && resp.success && resp.pending) return false;
+                genBtn.disabled = false;
+                statusEl.innerHTML = "";
+                if (resp && resp.success && resp.answer) {
+                    fillAnswerEditor(resp.answer);
+                } else {
+                    statusEl.innerHTML = "<span class=\"qa-openai-error\">" + escHtml(err || (resp && resp.error) || "Unknown error") + "</span>";
                 }
+                return true;
             };
-            xhr.send("action=generate_answer&postid=" + encodeURIComponent(postid));
+            var poll = function(job) {
+                setTimeout(function() {
+                    post("action=answer_status&job=" + encodeURIComponent(job), function(resp, err) {
+                        if (!finish(resp, err)) poll(job);
+                    });
+                }, 4000);
+            };
+            post("action=generate_answer&postid=" + encodeURIComponent(postid), function(resp, err) {
+                if (resp && resp.success && resp.job) poll(resp.job);
+                else finish(resp, err);
+            });
         });
     }
 

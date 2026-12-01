@@ -36,6 +36,10 @@ class qa_openai_ajax_page
                 $this->handle_generate_answer();
                 break;
 
+            case 'answer_status':
+                $this->handle_answer_status();
+                break;
+
             case 'generate_summary':
                 $this->handle_generate_summary();
                 break;
@@ -53,13 +57,7 @@ class qa_openai_ajax_page
      */
     private function handle_generate_answer()
     {
-        // Check user level access
-        $user_level = qa_get_logged_in_level();
-        $min_level = (int) qa_opt('openai_generate_min_level');
-        if ($min_level <= 0) {
-            $min_level = QA_USER_LEVEL_ADMIN;
-        }
-        if ($user_level < $min_level) {
+        if (!self::can_generate()) {
             echo json_encode(['success' => false, 'error' => 'Insufficient permission to generate answers.']);
             return;
         }
@@ -137,14 +135,57 @@ class qa_openai_ajax_page
             return;
         }
 
-        $result = openai_call($message, $config_id, $image_urls);
+        // Reasoning models can exceed Cloudflare's 100s limit, so run the call in a background worker and let the page poll.
+        qa_db_query_sub("CREATE TABLE IF NOT EXISTS ^openai_jobs (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, postid INT UNSIGNED NOT NULL, userid INT UNSIGNED NOT NULL,
+            status ENUM('pending','done','error') NOT NULL DEFAULT 'pending', payload MEDIUMTEXT NOT NULL, result MEDIUMTEXT NULL,
+            created DATETIME NOT NULL, finished DATETIME NULL, INDEX (created)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        qa_db_query_sub('DELETE FROM ^openai_jobs WHERE created < NOW() - INTERVAL 7 DAY');
+        qa_db_query_sub(
+            'INSERT INTO ^openai_jobs (postid, userid, payload, created) VALUES (#, #, $, NOW())',
+            $postid, qa_get_logged_in_userid(),
+            json_encode(['message' => $message, 'config_id' => $config_id, 'image_urls' => $image_urls])
+        );
+        $jobid = qa_db_last_insert_id();
 
-        if (strpos($result, 'Error:') === 0 || strpos($result, 'cURL error:') === 0 || strpos($result, 'OpenAI API error:') === 0) {
-            echo json_encode(['success' => false, 'error' => $result]);
+        exec('/usr/bin/php ' . escapeshellarg(__DIR__ . '/qa-openai-job-worker.php') . ' ' . escapeshellarg(QA_BASE_DIR) . ' ' . (int) $jobid
+            . ' > /dev/null 2>&1 &');
+
+        echo json_encode(['success' => true, 'job' => (int) $jobid]);
+    }
+
+    private function handle_answer_status()
+    {
+        if (!self::can_generate()) {
+            echo json_encode(['success' => false, 'error' => 'Insufficient permission to generate answers.']);
             return;
         }
+        $job = qa_db_read_one_assoc(qa_db_query_sub(
+            'SELECT status, result, created FROM ^openai_jobs WHERE id=# AND userid=#',
+            (int) qa_post_text('job'), qa_get_logged_in_userid()
+        ), true);
 
-        echo json_encode(['success' => true, 'answer' => $result]);
+        if (!$job) {
+            echo json_encode(['success' => false, 'error' => 'Job not found.']);
+        } elseif ($job['status'] === 'done') {
+            echo json_encode(['success' => true, 'answer' => $job['result']]);
+        } elseif ($job['status'] === 'error') {
+            echo json_encode(['success' => false, 'error' => $job['result']]);
+        } elseif (strtotime($job['created']) < time() - 600) {
+            echo json_encode(['success' => false, 'error' => 'Generation timed out. Please try again.']);
+        } else {
+            echo json_encode(['success' => true, 'pending' => true]);
+        }
+    }
+
+    private static function can_generate()
+    {
+        $min_level = (int) qa_opt('openai_generate_min_level');
+        if ($min_level <= 0) {
+            $min_level = QA_USER_LEVEL_ADMIN;
+        }
+        return qa_get_logged_in_level() >= $min_level;
     }
 
     /**
