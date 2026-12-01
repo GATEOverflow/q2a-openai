@@ -27,6 +27,7 @@ class qa_openai_ajax_page
     public function process_request($request)
     {
         header('Content-Type: application/json; charset=utf-8');
+        set_time_limit(180);
 
         $action = qa_post_text('action');
 

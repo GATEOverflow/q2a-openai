@@ -98,7 +98,7 @@ if (!function_exists('openai_call')) {
             'Authorization: Bearer ' . $apiKey,
         ]);
         curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($data));
-        curl_setopt($curl, CURLOPT_TIMEOUT, 60);
+        curl_setopt($curl, CURLOPT_TIMEOUT, 150);
 
         $response = curl_exec($curl);
 
@@ -177,7 +177,7 @@ if (!function_exists('openai_call')) {
         curl_setopt($curl, CURLOPT_POST, true);
         curl_setopt($curl, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
         curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($data));
-        curl_setopt($curl, CURLOPT_TIMEOUT, 240);
+        curl_setopt($curl, CURLOPT_TIMEOUT, 150);
 
         $response = curl_exec($curl);
 
