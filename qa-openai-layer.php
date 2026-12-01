@@ -344,9 +344,13 @@ body.dark-theme .qa-openai-generate-wrap {
                 }
                 return true;
             };
+            var misses = 0;
             var poll = function(job) {
                 setTimeout(function() {
                     post("action=answer_status&job=" + encodeURIComponent(job), function(resp, err) {
+                        // a dropped poll (mobile network or background tab) should not abandon the job
+                        if (!resp && misses++ < 30) { poll(job); return; }
+                        misses = 0;
                         if (!finish(resp, err)) poll(job);
                     });
                 }, 4000);
